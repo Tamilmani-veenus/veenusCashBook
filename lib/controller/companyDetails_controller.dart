@@ -20,6 +20,7 @@ class CompanyDetailsController extends GetxController{
   final GSTNoController = TextEditingController();
   final CompanyDate = TextEditingController();
 
+  RxBool isLoading = false.obs;
   int companyId = 0;
 
   RxList CompanyDetailsList = [].obs;
@@ -30,7 +31,9 @@ class CompanyDetailsController extends GetxController{
 
   RxString saveButton = RequestConstant.SUBMIT.obs;
 
-  Future getCompanyDetails_List() async {
+  Future<void> getCompanyDetails_List() async {
+    try {
+      isLoading.value = true;
     CompanyDetailsList.value = [];
     var response = await CompanyDetailsProvider.getCompanyDetails_List();
     if (response != null) {
@@ -47,6 +50,11 @@ class CompanyDetailsController extends GetxController{
       }
     } else {
       Fluttertoast.showToast(msg: RequestConstant.NETWORKERROR);
+    }
+    } catch (e) {
+      debugPrint("Company List Error: $e");
+    } finally {
+      isLoading.value = false;
     }
   }
 
