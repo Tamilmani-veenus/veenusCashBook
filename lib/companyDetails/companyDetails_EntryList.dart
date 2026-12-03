@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get_rx/src/rx_types/rx_types.dart';
 import 'package:get/get_state_manager/src/rx_flutter/rx_obx_widget.dart';
 import 'package:get/instance_manager.dart';
 import 'package:veenuscashbook/controller/companyDetails_controller.dart';
@@ -30,31 +31,27 @@ class _CompanyListScreenState extends State<CompanyListScreen> {
   BillDetailsController billDetailsController = Get.put(BillDetailsController());
   int? expandedIndex;
   final TextEditingController searchController = TextEditingController();
-  List filteredCompanyList = [];
 
   @override
   void initState() {
     // TODO: implement initState
     super.initState();
-    companyDetailsController.getCompanyDetails_List();
+    searchController.text = "";
+    searchText.value = "";
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      companyDetailsController.getCompanyDetails_List();
+    });
   }
 
-  void searchCompany(String value) {
-    final search = value.trim().toLowerCase();
+  final RxString searchText = ''.obs;
 
-    setState(() {
-      if (search.isEmpty) {
-        filteredCompanyList =
-            companyDetailsController.CompanyDetailsList.toList();
-      } else {
-        filteredCompanyList =
-            companyDetailsController.CompanyDetailsList.where((company) {
-              return (company.companyName ?? '')
-                  .toLowerCase()
-                  .contains(search);
-            }).toList();
-      }
-    });
+  List get _filtered {
+    final q = searchText.value.trim().toLowerCase();
+    final all = companyDetailsController.CompanyDetailsList;
+    if (q.isEmpty) return all.toList();
+    return all
+        .where((c) => (c.companyName ?? '').toLowerCase().contains(q))
+        .toList();
   }
 
   @override
@@ -104,7 +101,7 @@ class _CompanyListScreenState extends State<CompanyListScreen> {
                 Expanded(
                   child: TextField(
                     controller: searchController,
-                    onChanged: searchCompany,
+                    onChanged: (v) => searchText.value = v,
                     decoration: InputDecoration(
                       hintText: 'Search ...',
                       hintStyle: const TextStyle(
@@ -138,34 +135,35 @@ class _CompanyListScreenState extends State<CompanyListScreen> {
 
           const SizedBox(height: 8),
           Expanded(
-            child: Obx(
-                  () {
-                if (companyDetailsController.CompanyDetailsList.isEmpty) {
-                  return const Center(
-                    child: Text(
-                      "No Company Details Found",
-                      style: TextStyle(
-                        fontFamily: 'Poppins',
-                        fontSize: 13,
-                        color: AppColors.subText,
-                      ),
-                    ),
-                  );
-                }
-
-                return ListView.builder(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 10,
-                  ),
-                  itemCount: companyDetailsController.CompanyDetailsList.length,
-                  itemBuilder: (context, index) {
-                    return _companyCard(index);
-                  },
+            child: Obx(() {
+              if (companyDetailsController.isLoading.value) {
+                return const Center(
+                  child: CircularProgressIndicator(color: AppColors.primary),
                 );
-              },
-            ),
-          )
+              }
+
+              final items = _filtered; // reads searchText and the list, so Obx tracks both
+
+              if (items.isEmpty) {
+                return const Center(
+                  child: Text(
+                    "No Company Details Found",
+                    style: TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 13,
+                      color: AppColors.subText,
+                    ),
+                  ),
+                );
+              }
+
+              return ListView.builder(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+                itemCount: items.length,
+                itemBuilder: (context, i) => _companyCard(items[i]),
+              );
+            }),
+          ),
         ],
       ),
 
@@ -173,6 +171,8 @@ class _CompanyListScreenState extends State<CompanyListScreen> {
             () => CommonRequestBottomBar(
           totalCount: companyDetailsController.CompanyDetailsList.length,
           onAdd: () {
+            searchController.text = "";
+            searchText.value = "";
             companyDetailsController.saveButton.value =
                 RequestConstant.SUBMIT;
             salesDetailController.saveButton.value = RequestConstant.SUBMIT;
@@ -193,18 +193,13 @@ class _CompanyListScreenState extends State<CompanyListScreen> {
     );
   }
 
-  Widget _companyCard(int index) {
-    final company = companyDetailsController.CompanyDetailsList[index];
+  Widget _companyCard(dynamic company) {
+    // final company = companyDetailsController.CompanyDetailsList[index];
 
     final String companyName =
     company.companyName?.trim().isNotEmpty == true
         ? company.companyName!.trim()
         : "--";
-
-    final String initial =
-    companyName != "--"
-        ? companyName.substring(0, 1).toUpperCase()
-        : "?";
 
     return Container(
       margin: const EdgeInsets.only(
@@ -298,7 +293,9 @@ class _CompanyListScreenState extends State<CompanyListScreen> {
               // Edit
               InkWell(
                 borderRadius: BorderRadius.circular(10),
-                onTap: () {
+                onTap: () async {
+                  searchController.text = "";
+                  searchText.value = "";
                   companyDetailsController
                       .saveButton
                       .value =
@@ -307,13 +304,8 @@ class _CompanyListScreenState extends State<CompanyListScreen> {
                   FocusScope.of(
                       context)
                       .unfocus();
-                  companyDetailsController.CompanyDetails_List_EditApi(
-                      companyDetailsController
-                          .CompanyDetailsList
-                          .value[
-                      index]
-                          .id,widget.title,
-                      context);
+                  await companyDetailsController.CompanyDetails_List_EditApi(
+                      company.id, widget.title, context);
                 },
                 child: Container(
                   width: 34,
@@ -336,9 +328,9 @@ class _CompanyListScreenState extends State<CompanyListScreen> {
               InkWell(
                 borderRadius: BorderRadius.circular(10),
                 onTap: () async {
-                  await companyDetailsController.DeleteAlert(
-                  context,
-                  index);
+                  final realIndex =
+                  companyDetailsController.CompanyDetailsList.indexOf(company);
+                  await companyDetailsController.DeleteAlert(context, realIndex);
                 },
                 child: Container(
                   width: 34,

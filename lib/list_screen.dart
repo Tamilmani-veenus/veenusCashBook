@@ -38,21 +38,35 @@ class _ListScreenState extends State<ListScreen> {
   @override
   void initState() {
     super.initState();
-
+    searchController.text = "";
     searchController.addListener(_searchList);
 
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadList());
   }
 
-  Future<void> _loadList() async {
-    if (isSalesDetails) {
-      await salesDetailController.getSalesDetails_List();
-    } else if (isReceiptDetails) {
-      await receiptDetailsController.getReceiptDetails_List();
-    } else if (isBillDetails) {
-      await billDetailsController.getBillDetails_List();
+  bool _isLoading = true;
+
+  Future<void> _loadList({bool silent = false}) async {
+    if (!silent && mounted) setState(() => _isLoading = true);
+
+    try {
+      if (isSalesDetails) {
+        await salesDetailController.getSalesDetails_List();
+      } else if (isReceiptDetails) {
+        await receiptDetailsController.getReceiptDetails_List();
+      } else if (isBillDetails) {
+        await billDetailsController.getBillDetails_List();
+      }
+    } catch (e) {
+      debugPrint('LIST LOAD ERROR: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          expandedIndex = null;
+        });
+      }
     }
-    if (mounted) setState(() => expandedIndex = null);
   }
 
   @override
@@ -232,13 +246,23 @@ class _ListScreenState extends State<ListScreen> {
           const SizedBox(height: 8),
 
           Expanded(
-            child: Obx(() {
+            child: _isLoading
+                ? const Center(
+              child: CircularProgressIndicator(color: AppColors.primary),
+            )
+                : Obx(() {
               final indexes = _getFilteredIndexes();
 
-              return ListView.builder(
-                padding: const EdgeInsets.fromLTRB(18, 5, 18, 90),
-                itemCount: indexes.length,
-                itemBuilder: (context, index) => _listItem(indexes[index]),
+
+              return RefreshIndicator(
+                color: AppColors.primary,
+                onRefresh: () => _loadList(silent: true),
+                child: ListView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(18, 5, 18, 90),
+                  itemCount: indexes.length,
+                  itemBuilder: (context, i) => _listItem(indexes[i]),
+                ),
               );
             }),
           ),
@@ -249,6 +273,7 @@ class _ListScreenState extends State<ListScreen> {
         backgroundColor: AppColors.primary,
         elevation: 4,
         onPressed: () async {
+          searchController.text = "";
           companyDetailsController.saveButton.value = RequestConstant.SUBMIT;
           salesDetailController.saveButton.value = RequestConstant.SUBMIT;
           receiptDetailsController.saveButton.value = RequestConstant.SUBMIT;
@@ -487,6 +512,7 @@ class _ListScreenState extends State<ListScreen> {
                   InkWell(
                     borderRadius: BorderRadius.circular(10),
                     onTap: () async {
+                      searchController.text = "";
                       FocusScope.of(context).unfocus();
                       setState(() => expandedIndex = null);
 
